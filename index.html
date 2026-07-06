@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>训练日志 · Iron Log</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FAFAF8">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="训练日志">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#FAFAF8;
+    --bg-elevated:#FFFFFF;
+    --bg-elevated-2:#F3F4F1;
+    --border:#E6E7E2;
+    --border-light:#D5D7D0;
+    --text:#1D2129;
+    --text-secondary:#5A616D;
+    --text-muted:#9AA0AA;
+    --orange:#E85D04;
+    --orange-strong:#D45304;
+    --orange-dim:rgba(232,93,4,0.10);
+    --green:#1D9E5A;
+    --green-dim:rgba(29,158,90,0.10);
+    --red:#DC3545;
+    --red-dim:rgba(220,53,69,0.09);
+    --radius:12px;
+    --radius-sm:8px;
+    --font-display:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    --font-body:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    --font-mono:ui-monospace,"SF Mono","Cascadia Code","Roboto Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    background-image:radial-gradient(ellipse 90% 40% at 50% -8%, rgba(232,93,4,0.05), transparent),
+                     radial-gradient(ellipse 60% 30% at 90% 110%, rgba(29,158,90,0.04), transparent);
+    background-attachment:fixed;
+    color:var(--text);
+    font-family:var(--font-body);
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  button,input,select,textarea{font-family:inherit;}
+  a{color:inherit;}
+  :focus-visible{outline:2px solid var(--orange);outline-offset:2px;}
+
+  /* ---------- layout ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;
+    height:58px;padding:0 18px;
+    background:rgba(250,250,248,0.92);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-weight:800;font-size:17px;letter-spacing:0.04em;text-transform:uppercase;}
+  .brand span{
+    background:linear-gradient(100deg, var(--text) 30%, var(--orange-strong) 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .brand svg{width:22px;height:22px;color:var(--orange);flex-shrink:0;filter:drop-shadow(0 1px 3px rgba(232,93,4,0.35));}
+  .desktop-nav{display:none;gap:4px;}
+  .nav-btn{
+    display:flex;align-items:center;gap:6px;
+    background:none;border:none;color:var(--text-secondary);
+    font-size:14px;font-weight:600;padding:8px 14px;border-radius:var(--radius-sm);
+    cursor:pointer;transition:color .15s,background .15s;
+  }
+  .nav-btn svg{width:16px;height:16px;}
+  .nav-btn:hover{color:var(--text);background:var(--bg-elevated-2);}
+  .nav-btn.active{color:var(--orange);background:var(--orange-dim);}
+
+  .content{max-width:880px;margin:0 auto;padding:18px 16px 96px;}
+  .tab-panel{display:none;animation:fadeIn .18s ease;}
+  .tab-panel.active{display:block;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+
+  .bottom-nav{
+    position:fixed;left:0;right:0;bottom:0;z-index:20;
+    display:flex;justify-content:space-around;align-items:center;
+    height:62px;background:rgba(255,255,255,0.97);backdrop-filter:blur(8px);
+    border-top:1px solid var(--border);
+  }
+  .bn-btn{
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+    background:none;border:none;color:var(--text-muted);font-size:11px;font-weight:600;
+    padding:4px 18px;cursor:pointer;
+  }
+  .bn-btn svg{width:21px;height:21px;}
+  .bn-btn.active{color:var(--orange);}
+
+  @media (min-width:769px){
+    .desktop-nav{display:flex;}
+    .bottom-nav{display:none;}
+    .content{padding-bottom:32px;}
+  }
+
+  /* ---------- cards & sections ---------- */
+  .card{
+    background:var(--bg-elevated);border:1px solid var(--border);
+    border-radius:var(--radius);padding:18px;margin-bottom:14px;
+    transition:border-color .2s;
+  }
+  .card:hover{border-color:var(--border-light);}
+
+  /* ---------- knowledge tab ---------- */
+  .daily-article-card{
+    position:relative;overflow:hidden;
+    background:linear-gradient(145deg, #FFF4EB 0%, var(--bg-elevated) 45%);
+    border:1px solid rgba(232,93,4,0.28);
+    border-radius:var(--radius);padding:22px 20px;margin-bottom:14px;
+  }
+  .daily-article-card::before{
+    content:'';position:absolute;top:0;left:0;right:0;height:3px;
+    background:linear-gradient(90deg, var(--orange), var(--green));
+  }
+  .daily-badge{
+    display:inline-block;font-size:11px;font-weight:800;letter-spacing:0.08em;
+    color:var(--orange-strong);background:var(--orange-dim);
+    padding:5px 11px;border-radius:20px;margin-bottom:13px;
+  }
+  .daily-title{
+    font-family:var(--font-display);font-weight:800;font-size:21px;
+    line-height:1.3;margin:0 0 8px;letter-spacing:-0.01em;
+  }
+  .daily-meta{font-size:12px;color:var(--text-muted);margin-bottom:16px;font-family:var(--font-mono);}
+  .article-body{font-size:14.5px;line-height:1.85;color:var(--text-secondary);}
+  .article-body p{margin:0 0 13px;}
+  .article-body p:last-child{margin-bottom:0;}
+  .article-body strong{color:var(--text);}
+  .article-body .article-tip{
+    background:var(--green-dim);border-left:3px solid var(--green);
+    border-radius:0 var(--radius-sm) var(--radius-sm) 0;
+    padding:11px 13px;margin:14px 0;font-size:13.5px;color:var(--text-secondary);
+  }
+
+  .article-filter{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;}
+  .article-filter button{
+    background:var(--bg-elevated-2);border:1px solid var(--border-light);color:var(--text-secondary);
+    font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:20px;cursor:pointer;
+    transition:all .15s;
+  }
+  .article-filter button:hover{color:var(--text);border-color:var(--text-secondary);}
+  .article-filter button.active{background:var(--orange);border-color:var(--orange);color:#fff;}
+
+  .article-item{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:13px 4px;border-bottom:1px solid var(--border);cursor:pointer;
+    transition:background .15s;
+  }
+  .article-item:last-child{border-bottom:none;}
+  .article-item:hover{background:var(--bg-elevated-2);border-radius:var(--radius-sm);padding-left:10px;padding-right:10px;}
+  .article-item-main{min-width:0;}
+  .article-item-title{font-weight:700;font-size:14px;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .article-item-cat{font-size:11.5px;color:var(--text-muted);font-family:var(--font-mono);}
+  .article-item .today-tag{
+    flex-shrink:0;font-size:10.5px;font-weight:800;color:var(--orange-strong);
+    background:var(--orange-dim);padding:3px 9px;border-radius:12px;
+  }
+  .article-item .read-arrow{flex-shrink:0;width:16px;height:16px;color:var(--text-muted);}
+  .article-expanded{
+    background:var(--bg-elevated-2);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:16px;margin:4px 0 12px;
+  }
+  .article-expanded .article-body{font-size:14px;}
+
+  .card-title{
+    font-family:var(--font-display);font-weight:700;font-size:13px;
+    text-transform:uppercase;letter-spacing:0.08em;color:var(--text-secondary);
+    margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .section-label{
+    font-family:var(--font-display);font-weight:800;font-size:22px;
+    margin:4px 0 14px;letter-spacing:-0.01em;
+  }
+
+  /* ---------- forms ---------- */
+  label{display:block;font-size:12px;color:var(--text-secondary);margin-bottom:6px;font-weight:600;}
+  input[type=text],input[type=date],input[type=number],select,textarea{
+    width:100%;background:var(--bg-elevated-2);border:1px solid var(--border-light);
+    color:var(--text);border-radius:var(--radius-sm);padding:10px 11px;font-size:14px;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  input[type=text]:focus,input[type=date]:focus,input[type=number]:focus,select:focus,textarea:focus{
+    border-color:var(--orange);box-shadow:0 0 0 3px var(--orange-dim);outline:none;
+  }
+  textarea{resize:vertical;min-height:54px;}
+  .form-row{margin-bottom:13px;}
+  .form-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:13px;}
+  .form-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:13px;}
+  @media (max-width:480px){.form-grid3{grid-template-columns:1fr 1fr;}}
+
+  .rpe-row{display:flex;align-items:center;gap:12px;}
+  input[type=range]{flex:1;height:5px;}
+  .rpe-output{
+    font-family:var(--font-mono);font-weight:700;font-size:15px;
+    min-width:38px;text-align:center;padding:4px 0;border-radius:6px;
+  }
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    border:none;border-radius:var(--radius-sm);padding:11px 20px;font-size:14px;
+    font-weight:700;cursor:pointer;transition:filter .15s,background .15s;
+  }
+  .btn-primary{background:var(--orange);color:#fff;}
+  .btn-primary:hover{filter:brightness(1.08);}
+  .btn-ghost{background:transparent;border:1px solid var(--border-light);color:var(--text-secondary);}
+  .btn-ghost:hover{color:var(--text);border-color:var(--text-secondary);}
+  .btn-row{display:flex;gap:10px;margin-top:4px;}
+  .btn-icon{
+    background:transparent;border:none;color:var(--text-muted);cursor:pointer;
+    padding:6px;border-radius:6px;display:flex;
+  }
+  .btn-icon svg{width:16px;height:16px;}
+  .btn-icon:hover{background:var(--bg-elevated-2);color:var(--text);}
+  .btn-icon.danger:hover{color:var(--red);background:var(--red-dim);}
+
+  /* ---------- today list ---------- */
+  .date-nav{display:flex;align-items:center;gap:8px;margin-bottom:14px;}
+  .date-nav input[type=date]{flex:1;}
+  .date-nav .btn-icon{border:1px solid var(--border-light);border-radius:var(--radius-sm);}
+  .today-summary{font-size:12px;color:var(--text-secondary);margin:-6px 0 12px;font-family:var(--font-mono);}
+
+  .log-card{
+    display:flex;justify-content:space-between;gap:10px;
+    background:var(--bg-elevated-2);border:1px solid var(--border);
+    border-radius:var(--radius-sm);padding:13px 14px;margin-bottom:10px;
+  }
+  .log-main{min-width:0;}
+  .log-exercise{font-family:var(--font-display);font-weight:700;font-size:15px;margin-bottom:4px;}
+  .log-detail{font-family:var(--font-mono);font-size:13px;color:var(--text-secondary);display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+  .log-notes{font-size:12.5px;color:var(--text-muted);margin-top:6px;line-height:1.4;}
+  .rpe-pill{font-family:var(--font-mono);font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;}
+  .rpe-low{background:var(--green-dim);color:var(--green);}
+  .rpe-mid{background:var(--orange-dim);color:var(--orange-strong);}
+  .rpe-high{background:var(--red-dim);color:var(--red);}
+  .log-actions{display:flex;flex-direction:column;gap:2px;flex-shrink:0;}
+
+  .empty-state{
+    text-align:center;padding:34px 14px;color:var(--text-muted);
+  }
+  .empty-state svg{width:34px;height:34px;color:var(--border-light);margin-bottom:10px;}
+  .empty-state p{margin:2px 0;font-size:13.5px;}
+  .empty-state .empty-title{color:var(--text-secondary);font-weight:600;font-size:14.5px;}
+
+  /* ---------- progress tab ---------- */
+  .range-group{display:inline-flex;gap:4px;background:var(--bg-elevated-2);padding:3px;border-radius:9px;}
+  .range-group button{
+    background:none;border:none;color:var(--text-secondary);font-size:12.5px;font-weight:600;
+    padding:6px 11px;border-radius:7px;cursor:pointer;font-family:var(--font-mono);
+  }
+  .range-group button.active{background:var(--orange);color:#fff;}
+  .progress-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;}
+  .progress-controls select{width:auto;min-width:160px;}
+
+  .tiles-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+  @media (max-width:560px){.tiles-row{grid-template-columns:1fr;}}
+  .tile{background:var(--bg-elevated-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:13px 14px;}
+  .tile-label{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;font-weight:700;margin-bottom:6px;}
+  .tile-value{font-family:var(--font-display);font-weight:800;font-size:19px;}
+  .tile-sub{font-size:11.5px;color:var(--text-muted);margin-top:3px;font-family:var(--font-mono);}
+  .tile-delta{font-size:11.5px;font-weight:700;margin-top:3px;font-family:var(--font-mono);}
+  .tile-delta.positive{color:var(--green);}
+  .tile-delta.negative{color:var(--red);}
+
+  .chart-wrap{position:relative;height:230px;width:100%;}
+  @media (min-width:769px){.chart-wrap{height:300px;}}
+
+  .legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;}
+
+  /* ---------- dashboard ---------- */
+  .metrics-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px;}
+  @media (min-width:600px){.metrics-grid{grid-template-columns:repeat(4,1fr);}}
+  .metric-card{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:15px;}
+  .metric-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .metric-icon{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .metric-icon svg{width:16px;height:16px;}
+  .metric-icon.orange{background:var(--orange-dim);color:var(--orange);}
+  .metric-icon.green{background:var(--green-dim);color:var(--green);}
+  .metric-label{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:700;}
+  .metric-value{font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.1;}
+  .metric-sub{font-size:11.5px;color:var(--text-muted);margin-top:4px;font-family:var(--font-mono);min-height:14px;}
+
+  @media (prefers-reduced-motion:no-preference){
+    .flame-pulse{animation:flamePulse 2.2s ease-in-out infinite;}
+  }
+  @keyframes flamePulse{0%,100%{transform:scale(1);}50%{transform:scale(1.08);}}
+
+  .body-form-row{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:14px;}
+  @media (max-width:560px){.body-form-row{grid-template-columns:1fr 1fr;}}
+  .mini-list{margin-top:14px;border-top:1px solid var(--border);padding-top:10px;}
+  .mini-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;font-size:13px;font-family:var(--font-mono);color:var(--text-secondary);border-bottom:1px solid var(--border);}
+  .mini-row:last-child{border-bottom:none;}
+
+  .danger-zone{margin-top:6px;text-align:center;}
+  .danger-zone button{background:none;border:none;color:var(--text-muted);font-size:12px;text-decoration:underline;cursor:pointer;}
+  .danger-zone button:hover{color:var(--red);}
+
+  .hidden{display:none !important;}
+
+  .custom-exercise-wrap{display:flex;align-items:center;gap:8px;margin-top:8px;}
+  .custom-exercise-wrap input{flex:1;}
+  .custom-exercise-wrap .btn-icon{border:1px solid var(--border-light);border-radius:var(--radius-sm);flex-shrink:0;}
+
+  .exercise-dropdown{position:relative;}
+  .exercise-trigger{
+    width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:var(--bg-elevated-2);border:1px solid var(--border-light);color:var(--text);
+    border-radius:var(--radius-sm);padding:10px 11px;font-size:14px;cursor:pointer;text-align:left;
+  }
+  .exercise-trigger:hover{border-color:var(--text-secondary);}
+  .exercise-trigger:focus-visible{border-color:var(--orange);box-shadow:0 0 0 3px var(--orange-dim);outline:none;}
+  .exercise-trigger .chevron{width:16px;height:16px;color:var(--text-muted);flex-shrink:0;transition:transform .15s;}
+  .exercise-dropdown.open .chevron{transform:rotate(180deg);}
+  .exercise-trigger-placeholder{color:var(--text-muted);}
+  .exercise-listbox{
+    position:absolute;left:0;right:0;top:calc(100% + 5px);z-index:30;
+    max-height:248px;overflow-y:auto;
+    background:var(--bg-elevated-2);border:1px solid var(--border-light);border-radius:var(--radius-sm);
+    box-shadow:0 10px 28px rgba(29,33,41,0.14);
+  }
+  .exercise-option-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:10px 8px 10px 12px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--border);
+  }
+  .exercise-option-row:last-child{border-bottom:none;}
+  .exercise-option-row:hover,.exercise-option-row.active{background:var(--bg-elevated);}
+  .exercise-option-row.add-custom{color:var(--orange);font-weight:700;}
+  .exercise-option-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .exercise-option-delete{
+    display:flex;align-items:center;justify-content:center;
+    width:24px;height:24px;border-radius:50%;border:none;background:none;
+    color:var(--text-muted);font-size:16px;line-height:1;cursor:pointer;flex-shrink:0;
+  }
+  .exercise-option-delete:hover{background:var(--red-dim);color:var(--red);}
+  .exercise-listbox-empty{padding:14px;font-size:12.5px;color:var(--text-muted);text-align:center;}
+
+
+  .storage-banner{
+    display:flex;align-items:center;justify-content:center;gap:12px;
+    background:var(--orange-dim);color:var(--orange-strong);
+    font-size:12.5px;font-weight:600;text-align:center;
+    padding:9px 16px;border-bottom:1px solid var(--border);
+  }
+  .storage-banner button{
+    background:none;border:none;color:inherit;font-size:18px;line-height:1;
+    cursor:pointer;padding:0 2px;flex-shrink:0;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10"/><path d="M4 9v6"/><path d="M18 7v10"/><path d="M20 9v6"/><path d="M6 12h12"/></svg>
+    <span>训练日志</span>
+  </div>
+  <nav class="desktop-nav">
+    <button class="nav-btn active" data-tab="today">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      今日训练
+    </button>
+    <button class="nav-btn" data-tab="progress">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+      进步可视化
+    </button>
+    <button class="nav-btn" data-tab="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      仪表盘
+    </button>
+    <button class="nav-btn" data-tab="knowledge">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      健身科普
+    </button>
+  </nav>
+</header>
+
+<div class="storage-banner hidden" id="storage-banner">
+  <span id="storage-banner-text"></span>
+  <button type="button" id="storage-banner-close" aria-label="关闭提示">&times;</button>
+</div>
+
+<main class="content">
+
+  <!-- ============ TODAY ============ -->
+  <section class="tab-panel active" id="panel-today">
+    <div class="card">
+      <h2 class="card-title" id="form-title">添加训练记录</h2>
+      <form id="workout-form" novalidate>
+        <input type="hidden" id="f-id">
+        <div class="form-grid2">
+          <div>
+            <label for="f-date">日期</label>
+            <input type="date" id="f-date">
+          </div>
+          <div>
+            <label for="exercise-trigger">动作名称</label>
+            <div class="exercise-dropdown" id="exercise-dropdown">
+              <button type="button" class="exercise-trigger" id="exercise-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="exercise-trigger-text">请选择动作…</span>
+                <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="exercise-listbox hidden" id="exercise-listbox" role="listbox"></div>
+            </div>
+            <input type="hidden" id="f-exercise-hidden">
+            <div id="f-exercise-custom-wrap" class="custom-exercise-wrap hidden">
+              <input type="text" id="f-exercise-custom" placeholder="输入新动作名称，如：保加利亚分腿蹲">
+              <button type="button" class="btn-icon" id="f-exercise-custom-cancel" aria-label="取消自定义，返回选择列表">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="form-grid3">
+          <div>
+            <label for="f-sets">组数</label>
+            <input type="number" id="f-sets" step="any" placeholder="3">
+          </div>
+          <div>
+            <label for="f-reps">次数</label>
+            <input type="number" id="f-reps" step="any" placeholder="8">
+          </div>
+          <div>
+            <label for="f-weight">重量 (kg)</label>
+            <input type="number" id="f-weight" step="any" placeholder="60">
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="f-rpe">RPE 自感强度（1-10）</label>
+          <div class="rpe-row">
+            <input type="range" id="f-rpe" min="1" max="10" step="0.5" value="7">
+            <span class="rpe-output" id="f-rpe-output">7</span>
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="f-notes">备注（可选）</label>
+          <textarea id="f-notes" placeholder="动作感受、技术要点……"></textarea>
+        </div>
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary" id="f-submit">添加记录</button>
+          <button type="button" class="btn btn-ghost hidden" id="f-cancel">取消编辑</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">训练记录</h2>
+      <div class="date-nav">
+        <button class="btn-icon" id="date-prev" aria-label="前一天">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <input type="date" id="view-date">
+        <button class="btn-icon" id="date-next" aria-label="后一天">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button class="btn btn-ghost" id="date-today" style="padding:9px 14px;font-size:12.5px;">今天</button>
+      </div>
+      <div class="today-summary" id="today-summary"></div>
+      <div id="today-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ PROGRESS ============ -->
+  <section class="tab-panel" id="panel-progress">
+    <div class="card">
+      <div class="progress-controls">
+        <select id="progress-exercise"></select>
+        <div class="range-group" data-target="progress">
+          <button data-range="7">7天</button>
+          <button data-range="30" class="active">30天</button>
+          <button data-range="90">90天</button>
+          <button data-range="all">全部</button>
+        </div>
+      </div>
+
+      <div id="progress-empty" class="empty-state hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+        <p class="empty-title">该动作还没有训练记录</p>
+        <p>去"今日训练"添加几组，趋势图就会出现在这里</p>
+      </div>
+
+      <div id="progress-results">
+        <div class="tiles-row">
+          <div class="tile">
+            <div class="tile-label">个人纪录 PR</div>
+            <div class="tile-value" id="pr-value">--</div>
+            <div class="tile-sub" id="pr-date"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-label">本周容量</div>
+            <div class="tile-value" id="week-change-value">--</div>
+            <div class="tile-delta" id="week-change-delta"></div>
+          </div>
+          <div class="tile">
+            <div class="tile-label">本月容量</div>
+            <div class="tile-value" id="month-change-value">--</div>
+            <div class="tile-delta" id="month-change-delta"></div>
+          </div>
+        </div>
+
+        <div class="card-title" style="margin-bottom:8px;">
+          <span><span class="legend-dot" style="background:var(--green);"></span>重量趋势 · 橙点为 PR</span>
+        </div>
+        <div class="chart-wrap"><canvas id="weightChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card" id="volume-card">
+      <h2 class="card-title"><span><span class="legend-dot" style="background:var(--orange);"></span>总容量趋势</span></h2>
+      <div class="chart-wrap"><canvas id="volumeChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section class="tab-panel" id="panel-dashboard">
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-top">
+          <span class="metric-label">本周训练天数</span>
+          <span class="metric-icon green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </span>
+        </div>
+        <div class="metric-value" id="m-days">0 / 7</div>
+        <div class="metric-sub"></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-top">
+          <span class="metric-label">本周总容量</span>
+          <span class="metric-icon orange">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+          </span>
+        </div>
+        <div class="metric-value" id="m-volume">0 kg</div>
+        <div class="metric-sub" id="m-volume-delta"></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-top">
+          <span class="metric-label">当前连胜</span>
+          <span class="metric-icon orange">
+            <svg class="flame-pulse" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 3-2 4-2 7a4 4 0 0 0 8 0c0-1-.5-2-1-2 .5 2-1 3-2 3-2 0-2-2-1-4 .5-1 1-2.5 0-4-1 1-2 2-2 0z"/></svg>
+          </span>
+        </div>
+        <div class="metric-value" id="m-streak">0 天</div>
+        <div class="metric-sub"></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-top">
+          <span class="metric-label">进步最快动作</span>
+          <span class="metric-icon green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          </span>
+        </div>
+        <div class="metric-value" id="m-improved" style="font-size:16px;">暂无数据</div>
+        <div class="metric-sub" id="m-improved-delta"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="progress-controls">
+        <h2 class="card-title" style="margin:0;">体重 &amp; 体脂率趋势</h2>
+        <div class="range-group" data-target="body">
+          <button data-range="30">30天</button>
+          <button data-range="90" class="active">90天</button>
+          <button data-range="180">180天</button>
+          <button data-range="all">全部</button>
+        </div>
+      </div>
+      <div id="body-empty" class="empty-state hidden">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+        <p class="empty-title">还没有体重记录</p>
+        <p>在下方添加第一条体重数据</p>
+      </div>
+      <div class="chart-wrap" id="body-chart-wrap"><canvas id="bodyChart"></canvas></div>
+
+      <form id="body-form" novalidate>
+        <div class="body-form-row">
+          <div>
+            <label for="b-date">日期</label>
+            <input type="date" id="b-date">
+          </div>
+          <div>
+            <label for="b-weight">体重 (kg)</label>
+            <input type="number" id="b-weight" step="any" placeholder="70.0">
+          </div>
+          <div>
+            <label for="b-bodyfat">体脂率 (%)</label>
+            <input type="number" id="b-bodyfat" step="any" placeholder="可选">
+          </div>
+          <button type="submit" class="btn btn-primary">添加</button>
+        </div>
+      </form>
+      <div class="mini-list" id="body-mini-list"></div>
+    </div>
+
+    <div class="danger-zone">
+      <button type="button" id="clear-data">清空所有数据</button>
+    </div>
+  </section>
+
+  <!-- ============ KNOWLEDGE ============ -->
+  <section class="tab-panel" id="panel-knowledge">
+    <div class="daily-article-card" id="daily-article-card">
+      <div class="daily-badge">📖 今日推荐 · 每日更换</div>
+      <h2 class="daily-title" id="daily-title"></h2>
+      <div class="daily-meta" id="daily-meta"></div>
+      <div class="article-body" id="daily-body"></div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">全部文章</h2>
+      <div class="article-filter" id="article-filter"></div>
+      <div id="article-list"></div>
+    </div>
+  </section>
+
+</main>
+
+<nav class="bottom-nav">
+  <button class="bn-btn active" data-tab="today">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    今日训练
+  </button>
+  <button class="bn-btn" data-tab="progress">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+    进步
+  </button>
+  <button class="bn-btn" data-tab="dashboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+    仪表盘
+  </button>
+  <button class="bn-btn" data-tab="knowledge">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    科普
+  </button>
+</nav>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ===================== fatal error surface (for diagnosing on mobile, no devtools) ===================== */
+  function showFatalError(msg){
+    var el = document.getElementById('fatal-error');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'fatal-error';
+      el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999;background:#DC3545;color:#fff;font-size:12px;line-height:1.5;padding:10px 14px;font-family:ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;';
+      document.body.appendChild(el);
+    }
+    el.textContent = '⚠️ 出错了，请把这段文字截图发给我: ' + msg;
+  }
+  window.addEventListener('error', function(ev){
+    showFatalError((ev && ev.message) ? ev.message : '未知错误');
+  });
+
+  /* ===================== constants & state ===================== */
+  var DEFAULT_EXERCISES = ['深蹲','卧推','硬拉','引体向上','坐姿推举','杠铃划船'];
+  var LS_LOGS = 'fitlog_workoutLogs';
+  var LS_EXERCISES = 'fitlog_exerciseList';
+  var LS_BODY = 'fitlog_bodyStats';
+
+  var state = {
+    viewDate: '',
+    progressRange: 30,
+    bodyRange: 90
+  };
+
+  var weightChart = null, volumeChart = null, bodyChart = null;
+
+  /* ===================== utils ===================== */
+  function pad(n){ return n<10 ? '0'+n : ''+n; }
+  function formatDate(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function parseDate(s){ var p = s.split('-'); return new Date(parseInt(p[0],10), parseInt(p[1],10)-1, parseInt(p[2],10)); }
+  function formatDateLabel(s){ var p = s.split('-'); return parseInt(p[1],10)+'/'+parseInt(p[2],10); }
+  function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function formatNum(n){
+    if(n===null || n===undefined || isNaN(n)) return '0';
+    var rounded = Math.round(n*10)/10;
+    return rounded.toLocaleString('zh-CN');
+  }
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function clamp(n,min,max){ return Math.max(min, Math.min(max, n)); }
+
+  function getWeekRange(offsetWeeks){
+    var now = new Date(); now.setHours(0,0,0,0);
+    var day = now.getDay();
+    var diffToMonday = (day===0 ? -6 : 1-day);
+    var monday = new Date(now);
+    monday.setDate(now.getDate()+diffToMonday+(offsetWeeks*7));
+    monday.setHours(0,0,0,0);
+    var sunday = new Date(monday);
+    sunday.setDate(monday.getDate()+6);
+    sunday.setHours(23,59,59,999);
+    return [monday, sunday];
+  }
+  function getMonthRange(offsetMonths){
+    var now = new Date();
+    var first = new Date(now.getFullYear(), now.getMonth()+offsetMonths, 1, 0,0,0,0);
+    var last = new Date(now.getFullYear(), now.getMonth()+offsetMonths+1, 0, 23,59,59,999);
+    return [first, last];
+  }
+
+  /* ===================== storage (localStorage with in-memory fallback) ===================== */
+  // Some sandboxed preview environments block localStorage entirely (throws on access).
+  // We detect that once, and transparently fall back to an in-memory store so the app
+  // never breaks — it just won't persist across a full reload in that environment.
+  var memoryStore = {};
+  var storageAvailable = (function(){
+    try{
+      var t = '__fitlog_test__';
+      localStorage.setItem(t, '1');
+      localStorage.removeItem(t);
+      return true;
+    }catch(e){
+      return false;
+    }
+  })();
+
+  function lsGet(key){
+    if(storageAvailable){
+      try{ return localStorage.getItem(key); }catch(e){ storageAvailable = false; }
+    }
+    return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+  }
+  function lsSet(key, value){
+    if(storageAvailable){
+      try{ localStorage.setItem(key, value); return; }catch(e){ storageAvailable = false; }
+    }
+    memoryStore[key] = value;
+  }
+  function lsRemove(key){
+    if(storageAvailable){
+      try{ localStorage.removeItem(key); }catch(e){ storageAvailable = false; }
+    }
+    delete memoryStore[key];
+  }
+
+  function getLogs(){ try{ return JSON.parse(lsGet(LS_LOGS)) || []; }catch(e){ return []; } }
+  function saveLogs(list){ lsSet(LS_LOGS, JSON.stringify(list)); }
+
+  function getExerciseList(){
+    var list = null;
+    try{ list = JSON.parse(lsGet(LS_EXERCISES)); }catch(e){ list = null; }
+    if(!Array.isArray(list)){
+      list = DEFAULT_EXERCISES.slice();
+      saveExerciseList(list);
+    }
+    return list;
+  }
+  function saveExerciseList(list){ lsSet(LS_EXERCISES, JSON.stringify(list)); }
+  function addExerciseIfNew(name){
+    var list = getExerciseList();
+    if(list.indexOf(name)===-1){ list.push(name); saveExerciseList(list); }
+  }
+
+  function getBodyStats(){ try{ return JSON.parse(lsGet(LS_BODY)) || []; }catch(e){ return []; } }
+  function saveBodyStats(list){ lsSet(LS_BODY, JSON.stringify(list)); }
+
+  /* ===================== derived data ===================== */
+  function volumeOf(l){ return l.sets*l.reps*l.weight; }
+
+  function sumVolumeInRange(logs, start, end){
+    var total = 0;
+    logs.forEach(function(l){
+      var d = parseDate(l.date);
+      if(d>=start && d<=end) total += volumeOf(l);
+    });
+    return total;
+  }
+
+  // Full chronological per-day series for one exercise, with PR flags computed on full history.
+  function getExerciseSeries(logs, exercise){
+    var filtered = logs.filter(function(l){ return l.exercise===exercise; });
+    var byDate = {};
+    filtered.forEach(function(l){
+      if(!byDate[l.date]) byDate[l.date] = {date:l.date, maxWeight:-Infinity, volume:0};
+      byDate[l.date].maxWeight = Math.max(byDate[l.date].maxWeight, l.weight);
+      byDate[l.date].volume += volumeOf(l);
+    });
+    var arr = Object.keys(byDate).map(function(k){ return byDate[k]; });
+    arr.sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+    var runningMax = -Infinity;
+    arr.forEach(function(pt){
+      pt.isPR = pt.maxWeight > runningMax;
+      if(pt.maxWeight > runningMax) runningMax = pt.maxWeight;
+    });
+    return arr;
+  }
+
+  function getCurrentStreak(logs){
+    var datesSet = {};
+    logs.forEach(function(l){ datesSet[l.date] = true; });
+    var cursor = new Date(); cursor.setHours(0,0,0,0);
+    if(!datesSet[formatDate(cursor)]) cursor.setDate(cursor.getDate()-1);
+    var streak = 0;
+    while(datesSet[formatDate(cursor)]){
+      streak++;
+      cursor.setDate(cursor.getDate()-1);
+    }
+    return streak;
+  }
+
+  function getMostImprovedExercise(logs){
+    var byExercise = {};
+    logs.forEach(function(l){
+      if(!byExercise[l.exercise]) byExercise[l.exercise] = true;
+    });
+    var best = null;
+    Object.keys(byExercise).forEach(function(ex){
+      var series = getExerciseSeries(logs, ex);
+      if(series.length < 2) return;
+      var first = series[0].maxWeight;
+      var last = series[series.length-1].maxWeight;
+      if(first <= 0) return;
+      var pct = (last-first)/first*100;
+      if(pct > 0 && (!best || pct > best.pct)) best = {exercise: ex, pct: pct};
+    });
+    return best;
+  }
+
+  function rpeBucket(rpe){
+    if(rpe <= 6) return 'low';
+    if(rpe <= 8) return 'mid';
+    return 'high';
+  }
+
+  /* ===================== chart helpers ===================== */
+  var chartJsReady = (typeof window.Chart !== 'undefined');
+  if(chartJsReady){
+    Chart.defaults.color = '#5A616D';
+    Chart.defaults.font.family = "-apple-system, 'Segoe UI', sans-serif";
+    Chart.defaults.font.size = 11;
+  }
+  var GRID_COLOR = 'rgba(29,33,41,0.07)';
+
+  function baseScales(extra){
+    var s = {
+      x: { grid: { color: GRID_COLOR }, ticks: { color: '#5A616D' } },
+      y: { grid: { color: GRID_COLOR }, ticks: { color: '#5A616D' }, beginAtZero: true }
+    };
+    if(extra) Object.assign(s, extra);
+    return s;
+  }
+
+  function renderWeightChart(points){
+    if(!chartJsReady) return;
+    var ctx = document.getElementById('weightChart').getContext('2d');
+    var labels = points.map(function(p){ return formatDateLabel(p.date); });
+    var data = points.map(function(p){ return p.maxWeight; });
+    var pointColors = points.map(function(p){ return p.isPR ? '#E85D04' : '#1D9E5A'; });
+    var pointRadius = points.map(function(p){ return p.isPR ? 7 : 3.5; });
+    var pointBorder = points.map(function(p){ return p.isPR ? '#fff' : '#1D9E5A'; });
+
+    if(weightChart) weightChart.destroy();
+    weightChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: '顶组重量 (kg)',
+          data: data,
+          borderColor: '#1D9E5A',
+          backgroundColor: 'rgba(29,158,90,0.08)',
+          fill: true,
+          tension: 0.3,
+          pointBackgroundColor: pointColors,
+          pointBorderColor: pointBorder,
+          pointBorderWidth: 2,
+          pointRadius: pointRadius,
+          pointHoverRadius: pointRadius.map(function(r){ return r+2; })
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#FFFFFF',
+            borderColor: '#D5D7D0',
+            borderWidth: 1,
+            titleColor: '#1D2129',
+            bodyColor: '#5A616D',
+            callbacks: {
+              label: function(ctx2){
+                var idx = ctx2.dataIndex;
+                var base = ctx2.parsed.y + ' kg';
+                return points[idx].isPR ? base + '  🏆 PR' : base;
+              }
+            }
+          }
+        },
+        scales: baseScales()
+      }
+    });
+  }
+
+  function renderVolumeChart(points){
+    if(!chartJsReady) return;
+    var ctx = document.getElementById('volumeChart').getContext('2d');
+    var labels = points.map(function(p){ return formatDateLabel(p.date); });
+    var data = points.map(function(p){ return Math.round(p.volume*10)/10; });
+
+    if(volumeChart) volumeChart.destroy();
+    volumeChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: '总容量 (kg)',
+          data: data,
+          backgroundColor: 'rgba(232,93,4,0.60)',
+          borderRadius: 4,
+          maxBarThickness: 34
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: baseScales()
+      }
+    });
+  }
+
+  function renderBodyChartImpl(visible){
+    if(!chartJsReady) return;
+    var ctx = document.getElementById('bodyChart').getContext('2d');
+    var labels = visible.map(function(p){ return formatDateLabel(p.date); });
+    var weightData = visible.map(function(p){ return p.weight; });
+    var hasFat = visible.some(function(p){ return p.bodyFat !== null && p.bodyFat !== undefined; });
+    var fatData = visible.map(function(p){ return (p.bodyFat===null || p.bodyFat===undefined) ? null : p.bodyFat; });
+
+    var datasets = [{
+      label: '体重 (kg)',
+      data: weightData,
+      borderColor: '#E85D04',
+      backgroundColor: 'rgba(232,93,4,0.08)',
+      yAxisID: 'y',
+      tension: 0.3,
+      pointRadius: 3,
+      fill: true
+    }];
+    if(hasFat){
+      datasets.push({
+        label: '体脂率 (%)',
+        data: fatData,
+        borderColor: '#1D9E5A',
+        backgroundColor: 'rgba(29,158,90,0.08)',
+        yAxisID: 'y1',
+        tension: 0.3,
+        pointRadius: 3,
+        spanGaps: true,
+        fill: false
+      });
+    }
+
+    var scales = {
+      x: { grid: { color: GRID_COLOR }, ticks: { color: '#5A616D' } },
+      y: { position: 'left', grid: { color: GRID_COLOR }, ticks: { color: '#E85D04' }, title: { display: true, text: 'kg', color: '#5A616D' } }
+    };
+    if(hasFat){
+      scales.y1 = { position: 'right', grid: { display: false }, ticks: { color: '#1D9E5A' }, title: { display: true, text: '%', color: '#5A616D' } };
+    }
+
+    if(bodyChart) bodyChart.destroy();
+    bodyChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: labels, datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: true, labels: { color: '#5A616D', boxWidth: 10, font: { size: 11 } } },
+          tooltip: { backgroundColor: '#FFFFFF', borderColor: '#D5D7D0', borderWidth: 1, titleColor: '#1D2129', bodyColor: '#5A616D' }
+        },
+        scales: scales
+      }
+    });
+  }
+
+  /* ===================== render: TODAY ===================== */
+  function emptyStateHTML(title, sub){
+    return '<div class="empty-state">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' +
+      '<p class="empty-title">'+escapeHtml(title)+'</p><p>'+escapeHtml(sub)+'</p></div>';
+  }
+
+  function renderLogCard(l){
+    var bucket = rpeBucket(l.rpe);
+    var vol = volumeOf(l);
+    return '<div class="log-card" data-id="'+l.id+'">' +
+      '<div class="log-main">' +
+        '<div class="log-exercise">'+escapeHtml(l.exercise)+'</div>' +
+        '<div class="log-detail">' +
+          '<span>'+l.sets+' 组 × '+l.reps+' 次 @ '+formatNum(l.weight)+' kg</span>' +
+          '<span class="rpe-pill rpe-'+bucket+'">RPE '+l.rpe+'</span>' +
+          '<span>容量 '+formatNum(vol)+' kg</span>' +
+        '</div>' +
+        (l.notes ? '<div class="log-notes">'+escapeHtml(l.notes)+'</div>' : '') +
+      '</div>' +
+      '<div class="log-actions">' +
+        '<button class="btn-icon btn-edit" data-id="'+l.id+'" aria-label="编辑"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
+        '<button class="btn-icon danger btn-delete" data-id="'+l.id+'" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderTodayTab(){
+    var dateVal = document.getElementById('view-date').value || state.viewDate;
+    state.viewDate = dateVal;
+    var logs = getLogs().filter(function(l){ return l.date===dateVal; });
+    logs.sort(function(a,b){ return (b.createdAt||0)-(a.createdAt||0); });
+    var container = document.getElementById('today-list');
+    var summary = document.getElementById('today-summary');
+    if(!logs.length){
+      summary.textContent = '';
+      container.innerHTML = emptyStateHTML('这天还没有训练记录', '添加第一条，开始记录进步');
+      return;
+    }
+    var totalVol = logs.reduce(function(s,l){ return s+volumeOf(l); }, 0);
+    summary.textContent = logs.length + ' 条记录 · 总容量 ' + formatNum(totalVol) + ' kg';
+    container.innerHTML = logs.map(renderLogCard).join('');
+  }
+
+  function refreshExerciseOptions(){
+    var list = getExerciseList();
+
+    var hidden = document.getElementById('f-exercise-hidden');
+    if(hidden.value && list.indexOf(hidden.value) === -1 &&
+       document.getElementById('f-exercise-custom-wrap').classList.contains('hidden')){
+      clearExerciseSelection();
+    }
+    updateExerciseTriggerText();
+    if(!document.getElementById('exercise-listbox').classList.contains('hidden')){
+      renderExerciseListbox();
+    }
+
+    var sel = document.getElementById('progress-exercise');
+    var prev = sel.value;
+    sel.innerHTML = list.map(function(e){ return '<option value="'+escapeHtml(e)+'">'+escapeHtml(e)+'</option>'; }).join('');
+    if(list.indexOf(prev) !== -1){ sel.value = prev; }
+    else if(list.length){ sel.value = list[0]; }
+  }
+
+  function updateExerciseTriggerText(){
+    var hidden = document.getElementById('f-exercise-hidden');
+    var label = document.getElementById('exercise-trigger-text');
+    if(hidden.value){
+      label.textContent = hidden.value;
+      label.classList.remove('exercise-trigger-placeholder');
+    } else {
+      label.textContent = '请选择动作…';
+      label.classList.add('exercise-trigger-placeholder');
+    }
+  }
+
+  function renderExerciseListbox(){
+    var list = getExerciseList();
+    var current = document.getElementById('f-exercise-hidden').value;
+    var listbox = document.getElementById('exercise-listbox');
+    var rows = list.map(function(name){
+      var activeCls = (name === current) ? ' active' : '';
+      return '<div class="exercise-option-row'+activeCls+'" data-name="'+escapeHtml(name)+'" role="option">' +
+        '<span class="exercise-option-label">'+escapeHtml(name)+'</span>' +
+        '<button type="button" class="exercise-option-delete" data-name="'+escapeHtml(name)+'" aria-label="删除'+escapeHtml(name)+'">&times;</button>' +
+        '</div>';
+    }).join('');
+    var emptyMsg = list.length ? '' : '<div class="exercise-listbox-empty">还没有保存的动作</div>';
+    var addRow = '<div class="exercise-option-row add-custom" data-action="add-custom" role="option">' +
+      '<span class="exercise-option-label">+ 添加自定义动作…</span></div>';
+    listbox.innerHTML = emptyMsg + rows + addRow;
+  }
+
+  function openExerciseDropdown(){
+    renderExerciseListbox();
+    document.getElementById('exercise-dropdown').classList.add('open');
+    document.getElementById('exercise-listbox').classList.remove('hidden');
+    document.getElementById('exercise-trigger').setAttribute('aria-expanded', 'true');
+  }
+  function closeExerciseDropdown(){
+    document.getElementById('exercise-dropdown').classList.remove('open');
+    document.getElementById('exercise-listbox').classList.add('hidden');
+    document.getElementById('exercise-trigger').setAttribute('aria-expanded', 'false');
+  }
+
+  function selectExercise(name){
+    document.getElementById('f-exercise-hidden').value = name;
+    hideCustomExerciseInput();
+    updateExerciseTriggerText();
+    closeExerciseDropdown();
+  }
+  function clearExerciseSelection(){
+    document.getElementById('f-exercise-hidden').value = '';
+    updateExerciseTriggerText();
+  }
+
+  function showCustomExerciseInput(prefill){
+    closeExerciseDropdown();
+    document.getElementById('f-exercise-hidden').value = '';
+    updateExerciseTriggerText();
+    var wrap = document.getElementById('f-exercise-custom-wrap');
+    wrap.classList.remove('hidden');
+    var inp = document.getElementById('f-exercise-custom');
+    inp.value = prefill || '';
+    inp.focus();
+  }
+  function hideCustomExerciseInput(){
+    document.getElementById('f-exercise-custom-wrap').classList.add('hidden');
+    document.getElementById('f-exercise-custom').value = '';
+  }
+  function getCurrentExerciseValue(){
+    var wrap = document.getElementById('f-exercise-custom-wrap');
+    if(!wrap.classList.contains('hidden')){
+      return document.getElementById('f-exercise-custom').value.trim();
+    }
+    return document.getElementById('f-exercise-hidden').value;
+  }
+  function setExerciseFieldValue(name){
+    var list = getExerciseList();
+    if(name && list.indexOf(name) !== -1){
+      selectExercise(name);
+    } else if(name){
+      showCustomExerciseInput(name);
+    } else {
+      hideCustomExerciseInput();
+      clearExerciseSelection();
+    }
+  }
+
+  function resetWorkoutForm(){
+    document.getElementById('f-id').value = '';
+    document.getElementById('f-date').value = state.viewDate || formatDate(new Date());
+    setExerciseFieldValue('');
+    document.getElementById('f-sets').value = '';
+    document.getElementById('f-reps').value = '';
+    document.getElementById('f-weight').value = '';
+    document.getElementById('f-rpe').value = 7;
+    updateRpeOutput();
+    document.getElementById('f-notes').value = '';
+    document.getElementById('f-submit').textContent = '添加记录';
+    document.getElementById('form-title').textContent = '添加训练记录';
+    document.getElementById('f-cancel').classList.add('hidden');
+  }
+
+  function updateRpeOutput(){
+    var v = parseFloat(document.getElementById('f-rpe').value);
+    var out = document.getElementById('f-rpe-output');
+    out.textContent = v;
+    var bucket = rpeBucket(v);
+    var colors = { low: '#1D9E5A', mid: '#D45304', high: '#DC3545' };
+    out.style.color = colors[bucket];
+    try{ document.getElementById('f-rpe').style.accentColor = colors[bucket]; }catch(e){}
+  }
+
+  /* ===================== render: PROGRESS ===================== */
+  function setChangeTile(prefix, current, previous){
+    document.getElementById(prefix+'-value').textContent = formatNum(current)+' kg';
+    var deltaEl = document.getElementById(prefix+'-delta');
+    if(previous > 0){
+      var pct = (current-previous)/previous*100;
+      deltaEl.textContent = (pct>=0?'↑':'↓') + Math.abs(pct).toFixed(0) + '% 较上期';
+      deltaEl.className = 'tile-delta ' + (pct>=0 ? 'positive' : 'negative');
+    } else if(current > 0){
+      deltaEl.textContent = '新增训练量';
+      deltaEl.className = 'tile-delta positive';
+    } else {
+      deltaEl.textContent = '暂无数据';
+      deltaEl.className = 'tile-delta';
+    }
+  }
+
+  function renderProgressTab(){
+    refreshExerciseOptions();
+    var sel = document.getElementById('progress-exercise');
+    var resultsEl = document.getElementById('progress-results');
+    var emptyEl = document.getElementById('progress-empty');
+    var volumeCard = document.getElementById('volume-card');
+
+    if(!sel.options.length){
+      resultsEl.classList.add('hidden');
+      volumeCard.classList.add('hidden');
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+    var exercise = sel.value;
+    var logs = getLogs();
+    var fullSeries = getExerciseSeries(logs, exercise);
+
+    if(!fullSeries.length){
+      resultsEl.classList.add('hidden');
+      volumeCard.classList.add('hidden');
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+    emptyEl.classList.add('hidden');
+    resultsEl.classList.remove('hidden');
+    volumeCard.classList.remove('hidden');
+
+    var visible = fullSeries;
+    if(state.progressRange !== 'all'){
+      var cutoff = new Date(); cutoff.setDate(cutoff.getDate()-state.progressRange); cutoff.setHours(0,0,0,0);
+      var cutoffStr = formatDate(cutoff);
+      visible = fullSeries.filter(function(p){ return p.date >= cutoffStr; });
+      if(!visible.length) visible = fullSeries.slice(-1);
+    }
+
+    renderWeightChart(visible);
+    renderVolumeChart(visible);
+
+    var prPoint = null;
+    fullSeries.forEach(function(p){ if(!prPoint || p.maxWeight > prPoint.maxWeight) prPoint = p; });
+    document.getElementById('pr-value').textContent = prPoint ? (formatNum(prPoint.maxWeight)+' kg') : '--';
+    document.getElementById('pr-date').textContent = prPoint ? formatDateLabel(prPoint.date) + ' 达成' : '';
+
+    var exLogs = logs.filter(function(l){ return l.exercise===exercise; });
+    var wk = getWeekRange(0), pwk = getWeekRange(-1);
+    setChangeTile('week-change', sumVolumeInRange(exLogs, wk[0], wk[1]), sumVolumeInRange(exLogs, pwk[0], pwk[1]));
+    var mo = getMonthRange(0), pmo = getMonthRange(-1);
+    setChangeTile('month-change', sumVolumeInRange(exLogs, mo[0], mo[1]), sumVolumeInRange(exLogs, pmo[0], pmo[1]));
+  }
+
+  /* ===================== render: DASHBOARD ===================== */
+  function renderDashboardTab(){
+    var logs = getLogs();
+
+    var wk = getWeekRange(0), pwk = getWeekRange(-1);
+    var datesThisWeek = {};
+    logs.forEach(function(l){
+      var d = parseDate(l.date);
+      if(d>=wk[0] && d<=wk[1]) datesThisWeek[l.date] = true;
+    });
+    document.getElementById('m-days').textContent = Object.keys(datesThisWeek).length + ' / 7';
+
+    var weekVol = sumVolumeInRange(logs, wk[0], wk[1]);
+    var lastWeekVol = sumVolumeInRange(logs, pwk[0], pwk[1]);
+    document.getElementById('m-volume').textContent = formatNum(weekVol) + ' kg';
+    var volDeltaEl = document.getElementById('m-volume-delta');
+    if(lastWeekVol > 0){
+      var pct = (weekVol-lastWeekVol)/lastWeekVol*100;
+      volDeltaEl.textContent = (pct>=0?'↑':'↓') + Math.abs(pct).toFixed(0) + '% 较上周';
+      volDeltaEl.style.color = pct>=0 ? 'var(--green)' : 'var(--red)';
+    } else {
+      volDeltaEl.textContent = weekVol>0 ? '本周新记录' : '';
+      volDeltaEl.style.color = '';
+    }
+
+    document.getElementById('m-streak').textContent = getCurrentStreak(logs) + ' 天';
+
+    var improved = getMostImprovedExercise(logs);
+    document.getElementById('m-improved').textContent = improved ? improved.exercise : '暂无数据';
+    document.getElementById('m-improved-delta').textContent = improved ? ('↑ '+improved.pct.toFixed(0)+'%') : '记录两次以上动作即可查看';
+    document.getElementById('m-improved-delta').style.color = improved ? 'var(--green)' : '';
+
+    renderBodyChart();
+  }
+
+  function renderBodyChart(){
+    var stats = getBodyStats().slice().sort(function(a,b){ return a.date<b.date?-1:(a.date>b.date?1:0); });
+    var emptyEl = document.getElementById('body-empty');
+    var wrapEl = document.getElementById('body-chart-wrap');
+
+    if(!stats.length){
+      emptyEl.classList.remove('hidden');
+      wrapEl.classList.add('hidden');
+    } else {
+      emptyEl.classList.add('hidden');
+      wrapEl.classList.remove('hidden');
+      var visible = stats;
+      if(state.bodyRange !== 'all'){
+        var cutoff = new Date(); cutoff.setDate(cutoff.getDate()-state.bodyRange); cutoff.setHours(0,0,0,0);
+        var cutoffStr = formatDate(cutoff);
+        visible = stats.filter(function(s){ return s.date >= cutoffStr; });
+        if(!visible.length) visible = stats.slice(-1);
+      }
+      renderBodyChartImpl(visible);
+    }
+
+    var recent = stats.slice(-5).reverse();
+    var listEl = document.getElementById('body-mini-list');
+    if(!recent.length){
+      listEl.innerHTML = '';
+    } else {
+      listEl.innerHTML = recent.map(function(s){
+        var fatStr = (s.bodyFat===null || s.bodyFat===undefined) ? '' : (' · 体脂 '+s.bodyFat+'%');
+        return '<div class="mini-row"><span>'+formatDateLabel(s.date)+'  '+s.weight+' kg'+fatStr+'</span>' +
+          '<button class="btn-icon danger btn-body-delete" data-id="'+s.id+'" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button></div>';
+      }).join('');
+    }
+  }
+
+  /* ===================== knowledge: article library ===================== */
+  var ARTICLES = [
+    {cat:'增肌', title:'渐进超负荷：肌肉生长的第一原则', body:[
+      '肌肉不会因为你"去了健身房"而生长，只会因为你给了它<strong>比上次更大的挑战</strong>而生长。这个原则叫渐进超负荷（Progressive Overload），是所有增肌计划的地基。',
+      '超负荷不只等于加重量。增加次数、增加组数、缩短组间休息、放慢离心速度、改善动作幅度，都是有效的进阶方式。新手建议优先加次数：比如同重量从 3×8 练到 3×12，再加重回到 3×8，循环往复。',
+      '<div class="article-tip">💡 实操建议：用本 App 记录每次训练，每 1-2 周回看同一动作的趋势图。如果连续三周数字没有任何变化，说明该调整计划了。</div>',
+      '注意"超负荷"必须建立在动作质量之上。用借力和半程换来的重量增长是假进步，反而增加受伤风险。'
+    ]},
+    {cat:'增肌', title:'训练容量：被低估的增肌关键变量', body:[
+      '容量 = 组数 × 次数 × 重量。研究普遍支持：在可恢复范围内，<strong>每周容量与肌肉增长呈正相关</strong>。这也是为什么本 App 把容量作为核心指标追踪。',
+      '一个常用的参考区间：每个肌群每周 10-20 个正式组。低于 10 组进步偏慢，超过 20 组则恢复压力大、边际收益递减，多数人得不偿失。',
+      '与其纠结"练几组最好"，不如从每周 10-12 组开始，观察 4-6 周的容量趋势和恢复状态（睡眠、酸痛、力量表现），再决定加减。',
+      '<div class="article-tip">💡 进阶技巧：容量不必周周上涨。练 3-5 周递增后安排一个减载周（容量减半），往往能突破平台期。</div>'
+    ]},
+    {cat:'增肌', title:'RPE 自感强度：比"练到力竭"更聪明的强度管理', body:[
+      'RPE（Rate of Perceived Exertion）用 1-10 分描述一组训练的费力程度：RPE 10 = 力竭一个都做不了，RPE 8 = 还能再做 2 个，RPE 6 = 还能再做 4 个。',
+      '为什么不每组都练到力竭？因为力竭组带来的疲劳远大于额外收益。研究显示<strong>留 1-3 次余力（RPE 7-9）的训练，长期增肌效果与力竭组几乎相同</strong>，但恢复成本低得多。',
+      '推荐分配：大重量复合动作（深蹲、硬拉）控制在 RPE 7-8，孤立动作（弯举、飞鸟）可以冲到 RPE 9-10，风险小、刺激足。',
+      '<div class="article-tip">💡 记录 RPE 还有个隐藏好处：如果同样的重量 RPE 持续下降，即使还没加重，也是实打实的进步。</div>'
+    ]},
+    {cat:'减脂', title:'热量缺口：减脂唯一绕不开的物理规律', body:[
+      '所有减脂方法——生酮、轻断食、低脂饮食——起效的底层原理都是同一个：<strong>摄入热量 < 消耗热量</strong>。选择哪种方法，本质是选择哪种你能长期坚持的缺口制造方式。',
+      '推荐温和缺口：每天 300-500 大卡，约等于每周减 0.3-0.5 公斤。激进缺口（>800 大卡/天）短期掉秤快，但肌肉流失多、代谢适应强、反弹率高。',
+      '体重不是每天线性下降的。水分、糖原、肠道内容物都会造成 1-2 公斤的日常波动，所以要看<strong>周平均体重趋势</strong>而不是单日数字——这正是体重趋势图的意义。',
+      '<div class="article-tip">💡 每周同一时间（推荐晨起空腹）称重并记录，比每天焦虑地上秤更有参考价值。</div>'
+    ]},
+    {cat:'减脂', title:'减脂期力量训练：保住肌肉才是关键', body:[
+      '很多人一进入减脂期就把杠铃换成跑步机，这是常见误区。热量缺口下身体会同时分解脂肪和肌肉，而<strong>力量训练是给身体"保留肌肉"信号的最强手段</strong>。',
+      '减脂期训练原则：保持重量强度（别主动降重量），可以适当减少总组数（容量降 20-30% 是可接受的），把有限的恢复能力留给大重量。',
+      '搭配充足蛋白质（每公斤体重 1.6-2.2 克），大部分体重下降就会来自脂肪。减脂结束时你会感谢当初坚持撸铁的自己——同样体重，体型完全两个样。',
+      '<div class="article-tip">💡 减脂期力量数据微跌是正常的，别慌。用 App 盯住趋势：只要跌幅在 5-10% 以内，肌肉大概率保住了。</div>'
+    ]},
+    {cat:'减脂', title:'有氧怎么做：强度、时长与 NEAT', body:[
+      '有氧是制造热量缺口的工具之一，但不是唯一，也未必是最优。选择时考虑三层：',
+      '<strong>低强度有氧</strong>（快走、坡度走）：几乎不影响力量训练恢复，可以天天做，适合作为减脂主力。<strong>高强度间歇（HIIT）</strong>：省时间但恢复成本高，每周 1-2 次足矣，且要和腿部训练日错开。',
+      '最容易被忽视的是 <strong>NEAT</strong>（非运动性日常消耗）：走路、爬楼、做家务。久坐者和活跃者的 NEAT 差距每天可达 300-800 大卡，比一节有氧课还多。',
+      '<div class="article-tip">💡 与其咬牙加练 HIIT，不如先把日均步数提到 8000-10000 步，性价比更高且不占恢复资源。</div>'
+    ]},
+    {cat:'营养', title:'蛋白质：吃多少、什么时候吃、吃什么', body:[
+      '增肌减脂共通的营养基石是蛋白质。推荐量：<strong>每公斤体重 1.6-2.2 克/天</strong>，减脂期取上限（肌肉保护需求更高），增肌期 1.6-1.8 克通常足够。',
+      '分配上，每餐 20-40 克、每天 3-5 餐的均匀分布略优于集中在一餐猛吃。所谓"练后 30 分钟合成窗口"被夸大了——只要全天总量达标，练后 2 小时内正常吃饭即可。',
+      '优质来源：鸡胸、鱼虾、瘦牛肉、鸡蛋、乳清蛋白、希腊酸奶、豆腐豆浆。乳清蛋白粉不是"神药"，只是方便的食物，用食物凑够总量完全可以不吃粉。',
+      '<div class="article-tip">💡 快速估算：一个手掌大小的肉约 20-25 克蛋白，一个鸡蛋约 6 克，一勺蛋白粉约 20-25 克。</div>'
+    ]},
+    {cat:'营养', title:'碳水不是敌人：练前练后怎么吃', body:[
+      '碳水化合物被妖魔化多年，但对训练者来说它是<strong>最直接的训练燃料</strong>。肌糖原不足时，大重量组数表现会明显下滑，长期还会影响训练容量和增肌效率。',
+      '练前 1-3 小时：中等碳水 + 适量蛋白，如米饭鸡胸、燕麦酸奶、香蕉。练前 30 分钟内只建议少量易消化碳水（香蕉、白面包），避免胃部不适。',
+      '练后：碳水帮助补充糖原并压低皮质醇，和蛋白质一起吃效果更好，比例约 2:1 到 3:1（碳水:蛋白）。',
+      '<div class="article-tip">💡 减脂期碳水策略：把一天中大部分碳水安排在训练前后，其他时间以蛋白质和蔬菜为主，训练表现和饱腹感都能兼顾。</div>'
+    ]},
+    {cat:'恢复', title:'睡眠：最被低估的"合成类固醇"', body:[
+      '肌肉在训练时被破坏，在休息时生长——而睡眠是恢复的核心场景。生长激素分泌峰值出现在深睡阶段，<strong>长期睡不够 6 小时的人，增肌效率和力量表现会显著打折</strong>。',
+      '研究还发现，睡眠不足时减脂效果同样变差：同样的热量缺口，睡 5.5 小时的组比睡 8.5 小时的组减掉的脂肪少一半以上，流失的肌肉却更多。',
+      '实用建议：固定作息时间（比周末补觉有效得多）、睡前 1 小时远离屏幕、卧室保持黑暗凉爽（18-20°C）、下午 2 点后控制咖啡因。',
+      '<div class="article-tip">💡 如果训练状态连续几天低迷、同重量 RPE 莫名升高，先检查睡眠，再考虑改计划。</div>'
+    ]},
+    {cat:'恢复', title:'延迟性酸痛（DOMS）：疼不等于有效', body:[
+      '练后 24-72 小时的肌肉酸痛叫 DOMS，主要由不习惯的动作和离心负荷引起。关键认知：<strong>酸痛程度和增肌效果没有必然关系</strong>。',
+      '新动作、久别重练容易引发严重酸痛；而规律训练几周后同样的课表几乎不酸，但肌肉照样在生长。用"够不够酸"评价训练质量，会把你引向错误方向。',
+      '酸痛期可以训练吗？轻中度酸痛可以正常练，甚至轻负荷活动能加速缓解；剧烈酸痛影响动作模式时，建议换练其他部位或安排低强度有氧。',
+      '<div class="article-tip">💡 判断训练是否有效，请看数据：重量、次数、容量的长期趋势，比酸痛感靠谱一万倍。</div>'
+    ]},
+    {cat:'恢复', title:'平台期与减载周：以退为进的艺术', body:[
+      '连续几周数据不涨，大概率不是你不够努力，而是<strong>疲劳积累已经掩盖了体能进步</strong>。这时候最反直觉但最有效的操作是：主动后退一步。',
+      '减载周（Deload）做法：保持动作和频率不变，重量降到平时的 60-70%，或组数减半，持续一周。让关节、肌腱、神经系统彻底还清"疲劳债"。',
+      '很多人减载回来第一周就打破卡了一个月的纪录——不是变强了，而是积压的进步终于显现出来。',
+      '<div class="article-tip">💡 经验法则：每训练 4-6 周主动安排一次减载，别等身体用伤病强制你休息。</div>'
+    ]},
+    {cat:'新手', title:'新手健身第一课：把三件事做对就赢了', body:[
+      '健身信息浩如烟海，但新手前 6 个月只需要做对三件事，就能超过 90% 的人：',
+      '<strong>一、坚持出勤。</strong>每周 3 次、每次 45-60 分钟，比完美计划更重要。前期最大的敌人不是练错，而是放弃。<strong>二、学好基础动作。</strong>深蹲、卧推、硬拉、划船、推举，宁可轻重量把模式刻进身体，别急着堆铁片。<strong>三、记录数据。</strong>没有记录就没有渐进，凭感觉训练的人永远在原地打转。',
+      '新手福利期（前 6-12 个月）是一生中增肌最快的阶段，力量几乎每周都能涨。别浪费在犹豫"哪个计划最优"上——先跑起来，路上再调方向。',
+      '<div class="article-tip">💡 一个够用的新手周计划：练三休一，全身性训练，每次 5-6 个动作、每个动作 3 组，全部记录进 App。</div>'
+    ]},
+    {cat:'新手', title:'健身房恐惧症？没人在看你', body:[
+      '"动作不标准会不会被笑""器械不会用很尴尬"——几乎每个新手都有过这种心理负担。事实是：<strong>健身房里每个人都专注于自己的训练</strong>，没人有空审视你。',
+      '心理学上这叫"聚光灯效应"：我们总是严重高估别人对自己的关注度。那个卧推 100 公斤的大佬，当年也从空杆开始，他比谁都理解新手。',
+      '实用破冰技巧：人少的时段去（工作日上午/下午）、提前看动作视频心里有数、从固定器械过渡到自由重量、不确定就礼貌请教——绝大多数老手都乐意帮忙。',
+      '<div class="article-tip">💡 记住这个数字：坚持规律训练超过一年的人不到健身房会员的 20%。只要你还在练，你就已经在少数派里了。</div>'
+    ]},
+    {cat:'误区', title:'"局部减脂"不存在：练腹肌不等于减肚子', body:[
+      '每天 200 个卷腹能减掉肚子吗？很遗憾，<strong>不能</strong>。脂肪的分解由全身激素环境调控，身体从哪里先掉脂肪由基因决定，无法通过训练某个部位来"定点爆破"。',
+      '经典研究让受试者单侧腿做数千次训练，结果两条腿的脂肪减少量没有差异。腹肌训练能强化腹部肌肉，但盖在肌肉上面的脂肪层只服从热量缺口。',
+      '正确思路：热量缺口 + 全身性力量训练 + 耐心。腹部脂肪（尤其内脏脂肪周围）往往是最后减掉的区域之一，坚持就是全部秘诀。',
+      '<div class="article-tip">💡 与其每天几百个卷腹，不如把这时间用来做深蹲硬拉——大肌群训练的热量消耗和激素反应远高于腹部小肌群。</div>'
+    ]},
+    {cat:'误区', title:'体重秤不会告诉你的事：为什么练了却"变重"', body:[
+      '开始力量训练后体重不降反升？先别慌，体重是个粗糙的指标，它分不清你增加的是脂肪、肌肉还是水分。',
+      '新手开始训练后，肌糖原储量增加会带着水分一起上涨（每克糖原绑定约 3 克水），加上肌肉本身的增长，<strong>体重涨 1-2 公斤的同时腰围变细</strong>是完全可能的。',
+      '更好的评估组合：体重趋势（周平均）+ 腰围 + 体脂率 + 同角度对比照 + 力量数据。任何单一指标都会撒谎，组合起来才接近真相。',
+      '<div class="article-tip">💡 本 App 的体重体脂趋势图配合训练容量数据一起看：容量涨 + 腰围降 + 体重稳 = 教科书级的身体重组（Recomp）。</div>'
+    ]}
+  ];
+
+  var ARTICLE_EPOCH = new Date(2026, 0, 1);
+
+  function getDailyArticleIndex(){
+    var now = new Date(); now.setHours(0,0,0,0);
+    var days = Math.floor((now - ARTICLE_EPOCH) / 86400000);
+    return ((days % ARTICLES.length) + ARTICLES.length) % ARTICLES.length;
+  }
+
+  function articleBodyHTML(article){
+    return article.body.map(function(p){
+      return /^<div/.test(p) ? p : '<p>'+p+'</p>';
+    }).join('');
+  }
+
+  var knowledgeState = { filter: '全部', expandedIndex: -1 };
+
+  function renderKnowledgeTab(){
+    var todayIdx = getDailyArticleIndex();
+    var article = ARTICLES[todayIdx];
+    document.getElementById('daily-title').textContent = article.title;
+    document.getElementById('daily-meta').textContent = article.cat + ' · ' + formatDateLabel(formatDate(new Date()));
+    document.getElementById('daily-body').innerHTML = articleBodyHTML(article);
+    renderArticleFilter();
+    renderArticleList();
+  }
+
+  function renderArticleFilter(){
+    var cats = ['全部'];
+    ARTICLES.forEach(function(a){ if(cats.indexOf(a.cat)===-1) cats.push(a.cat); });
+    document.getElementById('article-filter').innerHTML = cats.map(function(c){
+      var cls = (c === knowledgeState.filter) ? ' class="active"' : '';
+      return '<button'+cls+' data-cat="'+escapeHtml(c)+'">'+escapeHtml(c)+'</button>';
+    }).join('');
+  }
+
+  function renderArticleList(){
+    var todayIdx = getDailyArticleIndex();
+    var html = '';
+    ARTICLES.forEach(function(a, i){
+      if(knowledgeState.filter !== '全部' && a.cat !== knowledgeState.filter) return;
+      var todayTag = (i === todayIdx) ? '<span class="today-tag">今日</span>' : '';
+      html += '<div class="article-item" data-index="'+i+'">' +
+        '<div class="article-item-main">' +
+          '<div class="article-item-title">'+escapeHtml(a.title)+'</div>' +
+          '<div class="article-item-cat">'+escapeHtml(a.cat)+'</div>' +
+        '</div>' + todayTag +
+        '<svg class="read-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="'+(knowledgeState.expandedIndex===i ? '18 15 12 9 6 15' : '9 18 15 12 9 6')+'"/></svg>' +
+        '</div>';
+      if(knowledgeState.expandedIndex === i){
+        html += '<div class="article-expanded"><div class="article-body">'+articleBodyHTML(a)+'</div></div>';
+      }
+    });
+    document.getElementById('article-list').innerHTML = html || '<div class="empty-state"><p>该分类暂无文章</p></div>';
+  }
+
+
+  /* ===================== tabs ===================== */
+  function switchTab(name){
+    document.querySelectorAll('.tab-panel').forEach(function(p){
+      p.classList.toggle('active', p.id === 'panel-'+name);
+    });
+    document.querySelectorAll('.nav-btn, .bn-btn').forEach(function(b){
+      b.classList.toggle('active', b.dataset.tab === name);
+    });
+    try{
+      if(name === 'progress') renderProgressTab();
+      if(name === 'dashboard') renderDashboardTab();
+      if(name === 'knowledge') renderKnowledgeTab();
+    }catch(err){
+      showFatalError('切换到"'+name+'"标签时出错: ' + (err.message || String(err)));
+    }
+  }
+
+  /* ===================== events ===================== */
+  function bindEvents(){
+    document.querySelectorAll('.nav-btn, .bn-btn').forEach(function(b){
+      b.addEventListener('click', function(){ switchTab(b.dataset.tab); });
+    });
+
+    document.getElementById('f-rpe').addEventListener('input', updateRpeOutput);
+
+    document.getElementById('article-filter').addEventListener('click', function(e){
+      var btn = e.target.closest('button');
+      if(!btn) return;
+      knowledgeState.filter = btn.dataset.cat;
+      knowledgeState.expandedIndex = -1;
+      renderArticleFilter();
+      renderArticleList();
+    });
+    document.getElementById('article-list').addEventListener('click', function(e){
+      var item = e.target.closest('.article-item');
+      if(!item) return;
+      var idx = parseInt(item.dataset.index, 10);
+      knowledgeState.expandedIndex = (knowledgeState.expandedIndex === idx) ? -1 : idx;
+      renderArticleList();
+    });
+
+    document.getElementById('exercise-trigger').addEventListener('click', function(){
+      var dd = document.getElementById('exercise-dropdown');
+      if(dd.classList.contains('open')){ closeExerciseDropdown(); }
+      else { openExerciseDropdown(); }
+    });
+    document.getElementById('exercise-trigger').addEventListener('keydown', function(e){
+      if(e.key === 'Escape') closeExerciseDropdown();
+    });
+    document.addEventListener('click', function(e){
+      var dd = document.getElementById('exercise-dropdown');
+      if(dd.classList.contains('open') && !dd.contains(e.target)){
+        closeExerciseDropdown();
+      }
+    });
+
+    document.getElementById('exercise-listbox').addEventListener('click', function(e){
+      var delBtn = e.target.closest('.exercise-option-delete');
+      if(delBtn){
+        e.stopPropagation();
+        var name = delBtn.dataset.name;
+        if(!confirm('从动作列表中移除「'+name+'」？已记录的训练数据不会受影响，只是以后选择动作时不再显示它。')) return;
+        var list = getExerciseList().filter(function(n){ return n !== name; });
+        saveExerciseList(list);
+        if(getCurrentExerciseValue() === name){ clearExerciseSelection(); }
+        renderExerciseListbox();
+        refreshExerciseOptions();
+        return;
+      }
+      var row = e.target.closest('.exercise-option-row');
+      if(!row) return;
+      if(row.dataset.action === 'add-custom'){
+        showCustomExerciseInput('');
+        return;
+      }
+      var name = row.dataset.name;
+      if(name) selectExercise(name);
+    });
+
+    document.getElementById('f-exercise-custom-cancel').addEventListener('click', function(){
+      hideCustomExerciseInput();
+      clearExerciseSelection();
+    });
+
+    document.getElementById('workout-form').addEventListener('submit', function(e){
+      e.preventDefault();
+      try{
+        var date = document.getElementById('f-date').value;
+        var exercise = getCurrentExerciseValue();
+        var sets = parseFloat(document.getElementById('f-sets').value);
+        var reps = parseFloat(document.getElementById('f-reps').value);
+        var weight = parseFloat(document.getElementById('f-weight').value);
+        var rpe = parseFloat(document.getElementById('f-rpe').value);
+        var notes = document.getElementById('f-notes').value.trim();
+
+        if(!date || !exercise || !sets || !reps || isNaN(weight)){
+          alert('请完整填写日期、动作名称、组数、次数和重量');
+          return;
+        }
+        var id = document.getElementById('f-id').value;
+        var logs = getLogs();
+        if(id){
+          logs = logs.map(function(l){
+            return l.id === id ? Object.assign({}, l, {date:date, exercise:exercise, sets:sets, reps:reps, weight:weight, rpe:rpe, notes:notes}) : l;
+          });
+        } else {
+          logs.push({ id: uid(), date: date, exercise: exercise, sets: sets, reps: reps, weight: weight, rpe: rpe, notes: notes, createdAt: Date.now() });
+        }
+        saveLogs(logs);
+        addExerciseIfNew(exercise);
+        resetWorkoutForm();
+        document.getElementById('view-date').value = date;
+        refreshExerciseOptions();
+        renderTodayTab();
+      }catch(err){
+        showFatalError('提交记录失败: ' + (err.message || String(err)));
+      }
+    });
+
+    document.getElementById('f-cancel').addEventListener('click', resetWorkoutForm);
+
+    document.getElementById('today-list').addEventListener('click', function(e){
+      var editBtn = e.target.closest('.btn-edit');
+      var delBtn = e.target.closest('.btn-delete');
+      if(editBtn){
+        var id = editBtn.dataset.id;
+        var logs = getLogs();
+        var entry = logs.find(function(l){ return l.id === id; });
+        if(!entry) return;
+        document.getElementById('f-id').value = entry.id;
+        document.getElementById('f-date').value = entry.date;
+        setExerciseFieldValue(entry.exercise);
+        document.getElementById('f-sets').value = entry.sets;
+        document.getElementById('f-reps').value = entry.reps;
+        document.getElementById('f-weight').value = entry.weight;
+        document.getElementById('f-rpe').value = entry.rpe;
+        updateRpeOutput();
+        document.getElementById('f-notes').value = entry.notes || '';
+        document.getElementById('f-submit').textContent = '更新记录';
+        document.getElementById('form-title').textContent = '编辑训练记录';
+        document.getElementById('f-cancel').classList.remove('hidden');
+        document.getElementById('workout-form').scrollIntoView({behavior:'smooth', block:'start'});
+      } else if(delBtn){
+        var did = delBtn.dataset.id;
+        var logs2 = getLogs();
+        var entry2 = logs2.find(function(l){ return l.id === did; });
+        if(!entry2) return;
+        if(confirm('确定删除「'+entry2.exercise+'」这条记录吗？')){
+          logs2 = logs2.filter(function(l){ return l.id !== did; });
+          saveLogs(logs2);
+          renderTodayTab();
+        }
+      }
+    });
+
+    document.getElementById('view-date').addEventListener('change', renderTodayTab);
+    document.getElementById('date-prev').addEventListener('click', function(){ shiftViewDate(-1); });
+    document.getElementById('date-next').addEventListener('click', function(){ shiftViewDate(1); });
+    document.getElementById('date-today').addEventListener('click', function(){
+      var t = formatDate(new Date());
+      document.getElementById('view-date').value = t;
+      renderTodayTab();
+    });
+
+    document.getElementById('progress-exercise').addEventListener('change', renderProgressTab);
+
+    document.querySelectorAll('.range-group').forEach(function(group){
+      group.addEventListener('click', function(e){
+        var btn = e.target.closest('button');
+        if(!btn) return;
+        group.querySelectorAll('button').forEach(function(b){ b.classList.remove('active'); });
+        btn.classList.add('active');
+        var val = btn.dataset.range === 'all' ? 'all' : parseInt(btn.dataset.range, 10);
+        var target = group.dataset.target;
+        if(target === 'progress'){ state.progressRange = val; renderProgressTab(); }
+        if(target === 'body'){ state.bodyRange = val; renderBodyChart(); }
+      });
+    });
+
+    document.getElementById('body-form').addEventListener('submit', function(e){
+      e.preventDefault();
+      var date = document.getElementById('b-date').value;
+      var weight = parseFloat(document.getElementById('b-weight').value);
+      var fatRaw = document.getElementById('b-bodyfat').value;
+      var bodyFat = fatRaw === '' ? null : parseFloat(fatRaw);
+      if(!date || isNaN(weight)){ alert('请填写日期和体重'); return; }
+      var stats = getBodyStats();
+      stats.push({ id: uid(), date: date, weight: weight, bodyFat: bodyFat });
+      saveBodyStats(stats);
+      document.getElementById('b-weight').value = '';
+      document.getElementById('b-bodyfat').value = '';
+      renderBodyChart();
+    });
+
+    document.getElementById('body-mini-list').addEventListener('click', function(e){
+      var btn = e.target.closest('.btn-body-delete');
+      if(!btn) return;
+      var id = btn.dataset.id;
+      if(confirm('删除这条体重记录吗？')){
+        var stats = getBodyStats().filter(function(s){ return s.id !== id; });
+        saveBodyStats(stats);
+        renderBodyChart();
+      }
+    });
+
+    document.getElementById('clear-data').addEventListener('click', function(){
+      if(confirm('确定要清空全部训练与体重数据吗？此操作无法撤销。')){
+        lsRemove(LS_LOGS);
+        lsRemove(LS_EXERCISES);
+        lsRemove(LS_BODY);
+        location.reload();
+      }
+    });
+  }
+
+  function shiftViewDate(delta){
+    var d = parseDate(state.viewDate || document.getElementById('view-date').value);
+    d.setDate(d.getDate()+delta);
+    var newStr = formatDate(d);
+    document.getElementById('view-date').value = newStr;
+    renderTodayTab();
+  }
+
+  function initStorageBanner(){
+    var banner = document.getElementById('storage-banner');
+    var text = document.getElementById('storage-banner-text');
+    var messages = [];
+    if(!storageAvailable){
+      messages.push('当前环境不支持本地持久化存储，数据仅在本次会话中有效，请下载后用浏览器打开以永久保存。');
+    }
+    if(!chartJsReady){
+      messages.push('图表库加载失败（可能是网络问题），图表暂时无法显示，但记录、编辑、删除功能不受影响。');
+    }
+    if(!messages.length){
+      banner.classList.add('hidden');
+      return;
+    }
+    text.textContent = messages.join(' ');
+    banner.classList.remove('hidden');
+    document.getElementById('storage-banner-close').addEventListener('click', function(){
+      banner.classList.add('hidden');
+    });
+  }
+
+  /* ===================== init ===================== */
+  function init(){
+    var todayStr = formatDate(new Date());
+    document.getElementById('f-date').value = todayStr;
+    document.getElementById('view-date').value = todayStr;
+    document.getElementById('b-date').value = todayStr;
+    state.viewDate = todayStr;
+    initStorageBanner();
+    updateRpeOutput();
+    refreshExerciseOptions();
+    renderTodayTab();
+    bindEvents();
+  }
+
+  document.addEventListener('DOMContentLoaded', function(){
+    try{
+      init();
+    }catch(err){
+      showFatalError(err.message || String(err));
+    }
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.register('sw.js').catch(function(){ /* 本地file://打开时注册失败属正常，忽略 */ });
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
